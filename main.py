@@ -109,11 +109,29 @@ def _target_weights(state):
         # bot still participates if the tape turns, instead of pure cash.
         picks = [scored[0]]
         exposure = min(exposure, 0.08)
-    # Weight by score share, then cap each name and renormalise once.
-    strength = {sym: max(s, 0.05) for s, sym in picks}
-    total = sum(strength.values())
-    weights = {sym: min(MAX_WEIGHT, exposure * v / total)
-               for sym, v in strength.items()}
+    # Weight by score share with two robustness guards. First, cap each
+    # score's influence: the volatility floor can make one quiet name's
+    # score explode (10x the others) on a handful of bars, which would
+    # starve every other pick. Second, water-fill: when a name hits the
+    # per-symbol cap, redistribute its unused exposure to the uncapped
+    # picks instead of silently leaving it in cash, so total invested
+    # actually reaches the breadth ladder's target (subject to caps).
+    strength = {sym: min(max(s, 0.05), 3.0) for s, sym in picks}
+    weights = {}
+    remaining = exposure
+    active = dict(strength)
+    while active and remaining > 1e-9:
+        total = sum(active.values())
+        capped = [sym for sym, v in active.items()
+                  if remaining * v / total >= MAX_WEIGHT]
+        if not capped:
+            for sym, v in active.items():
+                weights[sym] = remaining * v / total
+            break
+        for sym in capped:
+            weights[sym] = MAX_WEIGHT
+            remaining -= MAX_WEIGHT
+            del active[sym]
     return weights
 
 

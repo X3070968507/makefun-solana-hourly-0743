@@ -7,8 +7,10 @@
 A breadth-gated, volatility-adjusted momentum rotation bot for the
 solana-bars-1h hourly replay (FARTCOIN, JITOSOL, POPCAT, RAY, SOL, WETH,
 WIF; 72-hour forward window, no warm-up). It rebalances every few bars
-into at most the top three names by multi-horizon momentum divided by
-recent volatility, scales total exposure by how many symbols are in an
+into at most the top four names by multi-horizon momentum divided by
+recent volatility (score influence capped, capped weight redistributed
+to uncapped picks so invested exposure reaches its target), scales
+total exposure by how many symbols are in an
 uptrend, and keeps most capital in cash when breadth is cold — the
 posture that beats an always-invested buy-and-hold baseline in a falling
 tape without churning against fees in a rising one. Deterministic, no
