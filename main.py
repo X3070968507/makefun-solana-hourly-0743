@@ -102,6 +102,20 @@ def _target_weights(state):
         return {}
     breadth = sum(1 for sym in symbols if _in_uptrend(sym)) / len(symbols)
     exposure = next(exp for floor, exp in EXPOSURE_LADDER if breadth >= floor)
+    # Sharp-reversal guard: breadth reads a 12-bar trend, so it stays warm
+    # for hours into a sudden broad sell-off. The median 3-bar momentum
+    # reacts sooner; when the typical symbol has already fallen hard in
+    # three bars, cut the ladder's exposure rather than buying the first
+    # leg down at full size. Median (not mean) so one crashing name alone
+    # does not de-risk the whole book.
+    fast = sorted(m for sym in symbols
+                  for m in [_momentum(_closes(sym), 3)] if m is not None)
+    if fast:
+        median_fast = fast[len(fast) // 2]
+        if median_fast < -0.06:
+            exposure = min(exposure, 0.25)
+        elif median_fast < -0.03:
+            exposure *= 0.5
     scored.sort(reverse=True)
     picks = [(s, sym) for s, sym in scored[:TOP_K] if s > MIN_SCORE]
     if not picks:
