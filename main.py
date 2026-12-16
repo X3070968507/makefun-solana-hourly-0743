@@ -50,6 +50,8 @@ def _momentum(closes, horizon):
     """Log return over `horizon` bars, or None without enough history."""
     if len(closes) <= horizon:
         return None
+    if closes[-1] <= 0 or closes[-1 - horizon] <= 0:
+        return None
     return math.log(closes[-1] / closes[-1 - horizon])
 
 
@@ -225,7 +227,19 @@ def _topup_order(state, seq):
 def on_batch(state, batch):
     global _last_review, _orders_sent, _pending_targets, _buy_due
     for bar in batch["bars"]:
-        _history.setdefault(bar["symbol"], []).append(float(bar["c"]))
+        # A zero / non-finite close (bad print, halted pool) must not crash
+        # the log-return math or poison the history. Carry the last valid
+        # close forward so bar counts stay aligned across symbols; with no
+        # valid close yet, record nothing for that symbol this bar.
+        history = _history.setdefault(bar["symbol"], [])
+        try:
+            close = float(bar["c"])
+        except (TypeError, ValueError):
+            close = float("nan")
+        if math.isfinite(close) and close > 0:
+            history.append(close)
+        elif history:
+            history.append(history[-1])
     if state.warming_up or state.equity <= 0:
         return []
     seq = state.seq - state.warmup_bars
